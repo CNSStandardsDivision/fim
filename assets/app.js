@@ -39,12 +39,13 @@
   const HOT = ["ข้อจำกัดใหม่", "ต่างจากเดิม"];
 
   // ---------- state ----------
-  const NOF = () => ({ status: "", branch: "", site: "", type: "", res: "", q: "", month: "" });
+  // every filter is a list: values inside one filter = OR, between filters = AND, empty list = all
+  const NOF = () => ({ status: [], branch: [], site: [], type: [], res: [], q: "", month: [] });
   const S = {
     account: null, canAdd: false, loadedAt: null, loading: false,
     fac: [], recs: [], types: {},
     f: NOF(),
-    open: null
+    open: null, pop: "" // pop = filter dropdown that is open
   };
 
   // ---------- helpers ----------
@@ -63,14 +64,14 @@
     return a.slice(0, 4) === b.slice(0, 4) ? a.slice(8, 10) + "/" + a.slice(5, 7) + " – " + dmy(b) : dmy(a) + " – " + dmy(b);
   }
   const url = v => !v ? "" : typeof v === "string" ? v.split(",")[0].trim() : (v.Url || "");
-  const pill = k => { const s = ST[k] || ST["No Record"]; return `<span class="pill" style="background:${s.bg};color:${s.fg}"><i style="background:${s.dot}"></i>${esc(s.label)}</span>`; };
+  const pill = k => { const s = ST[k] || ST["No Record"]; return `<span class="pill" style="background:${s.bg};color:${s.fg}">${ic(ST_ICON[k] || "st-norecord")}${esc(s.label)}</span>`; };
   // restriction tag: kind = RestrictionChange value, "Restricted" (no comparison data) or ""
   function rtag(kind, prefix, title) {
     if (!kind) return "";
     const c = CHG[kind];
     const text = kind === LIFTED ? LIFTED : (prefix ? "Restricted" + (c ? " · " + c.short : "") : (c ? c.short : "Restricted"));
     const cls = kind === LIFTED ? " ok" : c && c.hot ? " hot" : "";
-    return `<span class="rtag${cls}"${title ? ` title="${esc(title)}"` : ""}>${esc(text)}</span>`;
+    return `<span class="rtag${cls}"${title ? ` title="${esc(title)}"` : ""}>${ic(CHG_ICON[kind] || "restricted", 13)}${esc(text)}</span>`;
   }
   const recorderLink = lic => C.recorderUrl + (lic ? "&facility=" + encodeURIComponent(lic) : "");
   // same folder rule as F1 TypeFolder: "/" -> "-", drop "(" ")", trim
@@ -83,6 +84,7 @@
   const ICON = {
     search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
     refresh: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>',
+    down: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>',
     x: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>',
     grid: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>',
@@ -94,6 +96,37 @@
     ext: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
     file: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>'
   };
+  // FIRMS icon set (CL-20): inner shapes only · ic(name, size) builds the svg
+  const FI = {
+    "record": "<rect x='6' y='4.5' width='12' height='16' rx='1.8'/><path d='M9 4.5V3.8A1.3 1.3 0 0 1 10.3 2.5h3.4A1.3 1.3 0 0 1 15 3.8v.7'/><path d='M12 9v6M9 12h6'/>",
+    "history": "<circle cx='12.5' cy='12.5' r='8.2'/><path d='M4.3 10.5A8.3 8.3 0 0 1 7 5.8L9 4.5'/><path d='M4.2 4.7v5.8H10'/><path d='M12.5 7.8v4.9l3.2 1.8'/>",
+    "folder": "<path d='M2.8 7.2A1.7 1.7 0 0 1 4.5 5.5h5l2 2h8A1.7 1.7 0 0 1 21.2 9v8.3a1.7 1.7 0 0 1-1.7 1.7H4.5a1.7 1.7 0 0 1-1.7-1.7z'/><path d='M3 10h18'/>",
+    "archive": "<path d='M3 8h18v11.5H3z'/><path d='M2.5 4.5h19v3.8h-19z'/><path d='M9 12h6'/>",
+    "report": "<path d='M6 2.8h8l4 4v14.4H6z'/><path d='M14 2.8v4h4'/><path d='m8.5 15 2.2-2.1 2 1.7 2.8-3'/>",
+    "letter": "<rect x='2.8' y='5.2' width='18.4' height='13.6' rx='1.8'/><path d='m3.5 6.3 8.5 6.5 8.5-6.5'/><path d='m3.5 17.7 5.8-4.6M20.5 17.7l-5.8-4.6'/>",
+    "export": "<path d='M20 10V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h6'/><path d='M4 9h16M10 4v15'/><path d='M17 13v7.5M13.8 17.4l3.2 3.1 3.2-3.1'/>",
+    "edit": "<path d='m4 16.8-.8 4 4-.8L19 8.2 15.8 5z'/><path d='m13.8 7 3.2 3.2'/><path d='M4 21h16'/>",
+    "reflight": "<path d='M20.5 9A9 9 0 0 0 5 6.3L3 8.5M3 4v4.5h4.5'/><path d='M3.5 15A9 9 0 0 0 19 17.7l2-2.2M21 20v-4.5h-4.5'/><path d='M12 7.8v8M8 12.9l4-2.4 4 2.4M10.4 15.8h3.2'/>",
+    "close-measure": "<rect x='4' y='3' width='16' height='18' rx='1.8'/><path d='M8 8h1.5M12 8h4M8 12h1.5M12 12h4'/><path d='m8 16 1.5 1.5 2.5-3'/>",
+    "unrestricted": "<circle cx='12' cy='12' r='9'/><path d='m7.8 12.2 2.8 2.8 5.8-6'/>",
+    "restricted": "<path d='M12 3 22 20.5H2z'/><path d='M12 9v5'/><circle cx='12' cy='17.2' r='.7' fill='currentColor' stroke='none'/>",
+    "unusable": "<path d='M8 2.8h8l5.2 5.2v8L16 21.2H8l-5.2-5.2V8z'/><path d='m9 9 6 6m0-6-6 6'/>",
+    "st-overdue": "<rect x='3.5' y='5' width='17' height='16' rx='1.5'/><path d='M7.5 2.8v4.4M16.5 2.8v4.4M3.5 9h17'/><path d='m9.5 12 5 5m0-5-5 5'/>",
+    "st-pastdue": "<rect x='3.5' y='5' width='17' height='16' rx='1.5'/><path d='M7.5 2.8v4.4M16.5 2.8v4.4M3.5 9h17'/><path d='M12 12v3.2'/><circle cx='12' cy='17.5' r='.65' fill='currentColor' stroke='none'/>",
+    "st-duenext": "<rect x='3.5' y='5' width='17' height='16' rx='1.5'/><path d='M7.5 2.8v4.4M16.5 2.8v4.4M3.5 9h17'/><path d='M7.5 14h8m-3-3 3 3-3 3'/>",
+    "st-valid": "<rect x='3.5' y='5' width='17' height='16' rx='1.5'/><path d='M7.5 2.8v4.4M16.5 2.8v4.4M3.5 9h17'/><path d='m8.5 14 2.2 2.2 4.8-5'/>",
+    "st-pending": "<path d='M7 3h10M7 21h10M8 3c0 4 1.5 6 4 9-2.5 3-4 5-4 9M16 3c0 4-1.5 6-4 9 2.5 3 4 5 4 9'/><path d='M9.5 16h5'/>",
+    "st-out": "<path d='M12 3v8'/><path d='M7 5.8a8 8 0 1 0 10 0'/><path d='m4 20 16-16'/>",
+    "st-norecord": "<circle cx='12' cy='12' r='9' stroke-dasharray='2.8 3.2'/>",
+    "chg-same": "<circle cx='12' cy='12' r='9'/><path d='M8 10h8M8 14h8'/>",
+    "chg-diff": "<circle cx='12' cy='12' r='9'/><path d='M8 10h8M8 14h8'/><path d='M14.4 7l-4.8 10'/>",
+    "chg-new": "<path d='M12 3 22 20.5H2z'/><path d='M12 9v6M9 12h6'/>",
+    "chg-lifted": "<path d='M6 10V7.8a6 6 0 0 1 10.8-3.6'/><path d='M17 10v-2'/><rect x='4' y='10' width='16' height='11' rx='1.8'/><path d='M12 14v3'/>"
+  };
+  const ic = (n, z = 14) => `<svg class="fi" width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${z < 16 ? 2 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FI[n]}</svg>`;
+  const ST_ICON = { "Expired": "st-overdue", "PastDue": "st-pastdue", "Action Pending": "st-pending", "Out of Service": "st-out", "Due Next Month": "st-duenext", "No Record": "st-norecord", "Valid": "st-valid" };
+  const CHG_ICON = { "ข้อจำกัดใหม่": "chg-new", "ต่างจากเดิม": "chg-diff", "เหมือนเดิม": "chg-same", [LIFTED]: "chg-lifted", "Restricted": "restricted" };
+  const RES_ICON = { Unrestricted: "unrestricted", Restricted: "restricted", Unusable: "unusable" };
   function initials(name) {
     const w = String(name || "").trim().split(/\s+/).filter(Boolean);
     const pick = s => (/^[เแโใไ]/.test(s) ? s.charAt(1) : s.charAt(0));
@@ -240,16 +273,22 @@
   }
 
   // ---------- filtering ----------
-  const resOk = (x, res) => !res || (res === "r" ? !!x.rk && x.rk !== LIFTED : res === "chg" ? HOT.includes(x.rk) : x.rk === LIFTED);
+  const resOk = (x, res) => res === "r" ? !!x.rk && x.rk !== LIFTED : res === "chg" ? HOT.includes(x.rk) : x.rk === LIFTED;
+  const has = (list, v) => !list.length || list.includes(v);
+  const BRANCH = [["N", "สาขา N (NAV)"], ["S", "สาขา S (SUR)"], ["V", "PAPI (Visual Aids)"]];
+  const RES = [["r", "Restricted ทั้งหมด"], ["chg", "ข้อจำกัดใหม่ / ต่างจากเดิม"], ["lift", "ยกเลิกข้อจำกัด"]];
+  const monthLabel = k => MONTHS[+k.slice(5) - 1] + " " + k.slice(0, 4);
+  const anyFilter = () => !!S.f.q.trim() || ["status", "branch", "site", "type", "res", "month"].some(k => S.f[k].length);
+  function toggle(k, v) { const l = S.f[k]; S.f[k] = l.includes(v) ? l.filter(x => x !== v) : [...l, v]; if (k === "month") S.f[k].sort(); }
   function filtered(ignore) {
     const f = S.f, q = f.q.trim().toLowerCase();
     return S.fac.filter(x =>
-      (ignore === "status" || !f.status || x.key === f.status) &&
-      (!f.branch || x.branch === f.branch) &&
-      (!f.site || x.site === f.site) &&
-      (!f.type || x.base === f.type) &&
-      resOk(x, f.res) &&
-      (ignore === "month" || !f.month || (x.next && x.next.slice(0, 7) === f.month)) &&
+      (ignore === "status" || has(f.status, x.key)) &&
+      has(f.branch, x.branch) &&
+      has(f.site, x.site) &&
+      has(f.type, x.base) &&
+      (!f.res.length || f.res.some(r => resOk(x, r))) &&
+      (ignore === "month" || has(f.month, (x.next || "").slice(0, 7))) &&
       (!q || [x.site, x.name, x.type, x.lic, x.holder, x.remark].join(" ").toLowerCase().includes(q))
     ).sort((a, b) => (ST[a.key]?.sort ?? 9) - (ST[b.key]?.sort ?? 9) || (a.next || "9999").localeCompare(b.next || "9999") || a.site.localeCompare(b.site));
   }
@@ -293,7 +332,6 @@
     const sites = [...new Set(S.fac.map(x => x.site))].sort();
     const types = [...new Set(S.fac.map(x => x.base))].filter(Boolean).sort();
     const nSites = new Set(S.fac.map(x => x.site)).size;
-    const nR = S.fac.filter(x => resOk(x, "r")).length, nHot = S.fac.filter(x => resOk(x, "chg")).length, nLift = S.fac.filter(x => resOk(x, "lift")).length;
 
     // 12-month workload from current month
     const t = today(); let y = +t.slice(0, 4), m = +t.slice(5, 7) - 1;
@@ -307,8 +345,9 @@
     const max = Math.max(1, ...months.map(x => x.n));
 
     const chips = [];
-    if (f.month) { const mm = months.find(x => x.k === f.month); chips.push(["month", "ครบ Next Due " + (mm ? MONTHS[+f.month.slice(5) - 1] + " " + f.month.slice(0, 4) : f.month)]); }
-    if (f.status) chips.push(["status", ST[f.status].label]);
+    f.month.forEach(k => chips.push(["month", k, "ครบ Next Due " + monthLabel(k)]));
+    STATUS.forEach(s => { if (f.status.includes(s.key)) chips.push(["status", s.key, s.label]); });
+    const siteName = Object.fromEntries(S.fac.map(x => [x.site, x.name]));
 
     $app.style.setProperty("--act-col", "0px");
     $app.innerHTML = `
@@ -318,28 +357,26 @@
 
       ${S.missing.length ? `<div class="notice">ไม่พบคอลัมน์ใน SharePoint: ${esc(S.missing.join(", "))} · ข้อมูลส่วนนี้จะว่าง แจ้ง Admin</div>` : ""}
       <section class="kpis" aria-label="สรุปสถานะ">
-        <button class="kpi" data-status="" aria-pressed="${!f.status}"><div class="n num">${base.length}</div><div class="l">ทั้งหมด</div></button>
-        ${STATUS.map(s => `<button class="kpi${counts[s.key] ? "" : " zero"}" data-status="${esc(s.key)}" aria-pressed="${f.status === s.key}">
-          <div class="n num">${counts[s.key]}</div><div class="l"><span class="dot" style="background:${s.dot}"></span>${esc(s.label)}</div></button>`).join("")}
+        <button class="kpi" data-status="" aria-pressed="${!f.status.length}"><div class="n num">${base.length}</div><div class="l">ทั้งหมด</div></button>
+        ${STATUS.map(s => `<button class="kpi${counts[s.key] ? "" : " zero"}" data-status="${esc(s.key)}" aria-pressed="${f.status.includes(s.key)}">
+          <div class="n num">${counts[s.key]}</div><div class="l"><span class="ki" style="color:${s.dot}">${ic(ST_ICON[s.key], 15)}</span>${esc(s.label)}</div></button>`).join("")}
       </section>
 
       <section class="panel workload" aria-label="ภาระงาน 12 เดือนข้างหน้า">
-        <div class="panel-h"><h2>ภาระงาน 12 เดือนข้างหน้า</h2><span>จำนวน Facility ที่ครบ Next Due ในแต่ละเดือน · คลิกแท่งเพื่อกรอง</span></div>
-        <div class="bars">${months.map(x => `<button class="bar${x.n ? "" : " zero"}" data-month="${x.k}" aria-pressed="${f.month === x.k}" title="${x.n} รายการ">
+        <div class="panel-h"><h2>ภาระงาน 12 เดือนข้างหน้า</h2><span>จำนวน Facility ที่ครบ Next Due ในแต่ละเดือน · คลิกแท่งเพื่อกรอง เลือกได้หลายเดือน</span></div>
+        <div class="bars">${months.map(x => `<button class="bar${x.n ? "" : " zero"}" data-month="${x.k}" aria-pressed="${f.month.includes(x.k)}" title="${x.n} รายการ">
           <span class="c num">${x.n}</span><span class="b" style="height:${Math.round((x.n / max) * 72)}px"></span><span class="m">${x.label}</span></button>`).join("")}</div>
       </section>
 
       <div class="filters">
         <label class="search">${ICON.search}<input id="q" type="search" placeholder="ค้นหา ICAO, ชื่อสนามบิน, ประเภท, เลขที่ใบอนุญาต" value="${esc(f.q)}" aria-label="ค้นหา"></label>
-        <select id="fBranch" aria-label="สาขา"><option value="">ทุกสาขา</option><option value="N"${f.branch === "N" ? " selected" : ""}>สาขา N (NAV)</option><option value="S"${f.branch === "S" ? " selected" : ""}>สาขา S (SUR)</option><option value="V"${f.branch === "V" ? " selected" : ""}>PAPI (Visual Aids)</option></select>
-        <select id="fSite" aria-label="สถานที่"><option value="">ทุกสถานที่</option>${sites.map(s => `<option${f.site === s ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>
-        <select id="fType" aria-label="ประเภท"><option value="">ทุกประเภท</option>${types.map(s => `<option${f.type === s ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>
-        <select id="fRes" aria-label="ข้อจำกัด"><option value="">ทุกผลการบิน</option>
-          <option value="r"${f.res === "r" ? " selected" : ""}>Restricted ทั้งหมด (${nR})</option>
-          <option value="chg"${f.res === "chg" ? " selected" : ""}>ข้อจำกัดใหม่ / ต่างจากเดิม (${nHot})</option>
-          <option value="lift"${f.res === "lift" ? " selected" : ""}>ยกเลิกข้อจำกัด (${nLift})</option></select>
-        <div class="chips">${chips.map(([k, l]) => `<span class="chip">${esc(l)}<button data-clear="${k}" aria-label="ล้างตัวกรอง">${ICON.x}</button></span>`).join("")}</div>
-        <span class="count">${rows.length} รายการ${(f.status || f.branch || f.site || f.type || f.res || f.q || f.month) ? ` · <button class="linkbtn" id="clearAll">ล้างตัวกรอง</button>` : ""}</span>
+        ${dropdown("branch", "ทุกสาขา", "สาขา", BRANCH)}
+        ${dropdown("site", "ทุกสถานที่", "สถานที่", sites.map(v => [v, v, siteName[v]]))}
+        ${dropdown("type", "ทุกประเภท", "ประเภท", types.map(v => [v, v]))}
+        ${dropdown("res", "ทุกผลการบิน", "ผลการบิน", RES.map(([v, l]) => [v, `${l} (${S.fac.filter(x => resOk(x, v)).length})`, "", l]))}
+        <div class="right"><span class="count">${rows.length} รายการ${anyFilter() ? ` · <button class="linkbtn" id="clearAll">ล้างตัวกรอง</button>` : ""}</span>
+        <button class="btn ghost" id="export"${rows.length ? "" : " disabled"} title="ดาวน์โหลดรายการที่แสดงในตารางเป็นไฟล์ Excel">${ic("export", 17)} Export Excel</button></div>
+        ${chips.length ? `<div class="chips">${chips.map(([k, v, l]) => `<span class="chip">${esc(l)}<button data-clear="${k}" data-v="${esc(v)}" aria-label="ล้าง ${esc(l)}">${ICON.x}</button></span>`).join("")}</div>` : ""}
       </div>
 
       <section class="panel table" aria-label="รายการ Facility">
@@ -347,6 +384,17 @@
         ${rows.length ? rows.map(rowHtml).join("") : `<div class="empty">ไม่พบ Facility ตามเงื่อนไข</div>`}
       </section>`;
     bind();
+  }
+
+  // multi-select dropdown · opts: [value, label, small text, short label for the button]
+  function dropdown(k, all, name, opts) {
+    const sel = S.f[k], open = S.pop === k;
+    const picked = opts.filter(o => sel.includes(o[0]));
+    const text = !picked.length ? all : picked.length === 1 ? (picked[0][3] || picked[0][1]) : `${name} · ${picked.length}`;
+    return `<div class="dd${open ? " open" : ""}" data-dd="${k}">
+      <button type="button" class="dd-btn${picked.length ? " on" : ""}" aria-haspopup="true" aria-expanded="${open}" aria-label="${esc(name)}"${picked.length > 1 ? ` title="${esc(picked.map(o => o[3] || o[1]).join(", "))}"` : ""}>${esc(text)}</button>
+      ${open ? `<div class="dd-pop" role="group" aria-label="${esc(name)}"><div class="dd-list">${opts.map(o => `<label><input type="checkbox" value="${esc(o[0])}"${sel.includes(o[0]) ? " checked" : ""}><span>${esc(o[1])}${o[2] ? `<small>${esc(o[2])}</small>` : ""}</span></label>`).join("")}</div>
+      <button type="button" class="linkbtn dd-clear"${sel.length ? "" : " disabled"}>${esc(all)}</button></div>` : ""}</div>`;
   }
 
   function rowHtml(x) {
@@ -366,18 +414,107 @@
   }
 
   function bind() {
-    $app.querySelectorAll(".kpi").forEach(b => b.onclick = () => { S.f.status = b.dataset.status === S.f.status ? "" : b.dataset.status; render(); });
-    $app.querySelectorAll(".bar").forEach(b => b.onclick = () => { S.f.month = S.f.month === b.dataset.month ? "" : b.dataset.month; render(); });
-    $app.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => { S.f[b.dataset.clear] = ""; render(); });
+    $app.querySelectorAll(".kpi").forEach(b => b.onclick = () => { if (b.dataset.status) toggle("status", b.dataset.status); else S.f.status = []; render(); });
+    $app.querySelectorAll(".bar").forEach(b => b.onclick = () => { toggle("month", b.dataset.month); render(); });
+    $app.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => { toggle(b.dataset.clear, b.dataset.v); render(); });
+    document.getElementById("export").onclick = exportXlsx;
     const ca = document.getElementById("clearAll");
     if (ca) ca.onclick = () => { S.f = NOF(); render(); };
     const q = document.getElementById("q");
     let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { S.f.q = q.value; const pos = q.selectionStart; render(); const n = document.getElementById("q"); n.focus(); n.setSelectionRange(pos, pos); }, 200); };
-    [["fBranch", "branch"], ["fSite", "site"], ["fType", "type"], ["fRes", "res"]].forEach(([id, k]) => document.getElementById(id).onchange = e => { S.f[k] = e.target.value; render(); });
+    $app.querySelectorAll(".dd").forEach(d => {
+      const k = d.dataset.dd, btn = sel => $app.querySelector(`[data-dd="${k}"] ${sel}`);
+      d.querySelector(".dd-btn").onclick = () => { S.pop = S.pop === k ? "" : k; render(); btn(".dd-btn").focus(); };
+      d.querySelectorAll("input").forEach((c, i) => c.onchange = () => { // re-render, keep the list open where it was
+        const top = d.querySelector(".dd-list").scrollTop;
+        toggle(k, c.value); render();
+        const l = btn(".dd-list"); l.scrollTop = top; l.querySelectorAll("input")[i].focus({ preventScroll: true });
+      });
+      const cl = d.querySelector(".dd-clear"); if (cl) cl.onclick = () => { S.f[k] = []; S.pop = ""; render(); btn(".dd-btn").focus(); };
+    });
     $app.querySelectorAll(".row").forEach(r => {
       r.onclick = e => { if (e.target.closest("[data-stop]")) return; openDrawer(+r.dataset.id); };
       r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(+r.dataset.id); } };
     });
+  }
+
+  document.addEventListener("pointerdown", e => { // click outside closes the dropdown without swallowing the click
+    if (!S.pop || e.target.closest(".dd")) return;
+    S.pop = ""; $app.querySelectorAll(".dd.open").forEach(d => { d.classList.remove("open"); d.querySelector(".dd-pop").remove(); d.querySelector(".dd-btn").setAttribute("aria-expanded", "false"); });
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !S.pop) return;
+    const k = S.pop; S.pop = ""; render(); $app.querySelector(`[data-dd="${k}"] .dd-btn`).focus();
+  });
+
+  // ---------- export (rows on screen -> .xlsx, built here, nothing leaves the browser) ----------
+  function filterText() {
+    const f = S.f, out = [], names = (l, k) => l.filter(o => f[k].includes(o[0])).map(o => o[1]).join(", ");
+    if (f.month.length) out.push("ครบ Next Due: " + f.month.map(monthLabel).join(", "));
+    if (f.status.length) out.push("สถานะ: " + STATUS.filter(s => f.status.includes(s.key)).map(s => s.label).join(", "));
+    if (f.branch.length) out.push("สาขา: " + names(BRANCH, "branch"));
+    if (f.site.length) out.push("สถานที่: " + [...f.site].sort().join(", "));
+    if (f.type.length) out.push("ประเภท: " + [...f.type].sort().join(", "));
+    if (f.res.length) out.push("ผลการบิน: " + names(RES, "res"));
+    if (f.q.trim()) out.push("ค้นหา: " + f.q.trim());
+    return out.length ? out.join(" · ") : "ไม่ได้กรอง (ทั้งหมด)";
+  }
+  function exportXlsx() {
+    const rows = filtered(); if (!rows.length) return;
+    const cols = [ // [header, width, value, isDate]
+      ["ลำดับ", 7, (x, i) => i + 1], ["Site", 8, x => x.site], ["สถานที่", 44, x => x.name], ["Facility", 17, x => x.type],
+      ["สาขา", 8, x => x.branch === "V" ? "PAPI" : x.branch], ["ผู้ให้บริการ", 17, x => x.holder], ["ใบอนุญาต / รหัส", 17, x => x.lic], ["หมายเหตุใบอนุญาต", 18, x => x.remark],
+      ["สถานะ", 20, x => (ST[x.key] || ST["No Record"]).label],
+      ["ข้อจำกัด", 25, x => !x.rk ? "" : x.rk === LIFTED ? LIFTED : "Restricted" + (CHG[x.rk] ? " · " + CHG[x.rk].short : "")],
+      ["ผ่านล่าสุด", 12, x => x.last, true], ["เลขที่ผลล่าสุด", 19, x => x.lastRec], ["Next Due", 12, x => x.next, true], ["Extendable", 12, x => x.ext, true], ["รอบการบิน", 12, x => x.interval]
+    ];
+    const blob = xlsx("Facility", cols, rows, ["ทะเบียนการบินทดสอบ (FIRMS)", `ข้อมูล ณ ${stamp(S.loadedAt)} · ${rows.length} รายการ`, "ตัวกรอง — " + filterText()]);
+    const n = new Date(), p = v => String(v).padStart(2, "0");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `FIRMS_Facility_${n.getFullYear()}${p(n.getMonth() + 1)}${p(n.getDate())}_${p(n.getHours())}${p(n.getMinutes())}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+  function xlsx(sheet, cols, rows, head) {
+    const X = v => esc(String(v ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ""));
+    const L = i => String.fromCharCode(65 + i); // up to 26 columns
+    const txt = (ref, v, st) => `<c r="${ref}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
+    const serial = ymd => (Date.parse(ymd + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 864e5;
+    const hr = head.length + 2, last = L(cols.length - 1) + (hr + rows.length);
+    let data = head.map((h, i) => `<row r="${i + 1}"${i ? "" : ' ht="22" customHeight="1"'}>${txt("A" + (i + 1), h, i ? 2 : 1)}</row>`).join("");
+    data += `<row r="${hr}" ht="22" customHeight="1">${cols.map((c, i) => txt(L(i) + hr, c[0], 3)).join("")}</row>`;
+    data += rows.map((x, ri) => { const r = hr + 1 + ri; return `<row r="${r}">${cols.map((c, i) => {
+      const v = c[2](x, ri), ref = L(i) + r;
+      if (typeof v === "number") return `<c r="${ref}" s="6"><v>${v}</v></c>`;
+      if (c[3]) return v ? `<c r="${ref}" s="5"><v>${serial(v)}</v></c>` : `<c r="${ref}" s="5"/>`;
+      return txt(ref, v, 4);
+    }).join("")}</row>`; }).join("");
+    const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', M = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", PR = "http://schemas.openxmlformats.org/package/2006/relationships", CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
+    const bd = '<border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE6DED2"/></bottom><diagonal/></border>';
+    const xf = (font, fill, border, num, al) => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"${al || ""}/></xf>`;
+    return zip([
+      ["[Content_Types].xml", H + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${CT}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${CT}styles+xml"/></Types>`],
+      ["_rels/.rels", H + `<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+      ["xl/workbook.xml", H + `<workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="${sheet}" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">${sheet}!$A$${hr}:$${last.replace(/(\D+)/, "$1$")}</definedName><definedName name="_xlnm.Print_Titles" localSheetId="0">${sheet}!$${hr}:$${hr}</definedName></definedNames></workbook>`],
+      ["xl/_rels/workbook.xml.rels", H + `<Relationships xmlns="${PR}"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+      ["xl/styles.xml", H + `<styleSheet xmlns="${M}"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><fonts count="4"><font><sz val="10"/><color rgb="FF2E2A26"/><name val="Tahoma"/></font><font><b/><sz val="14"/><color rgb="FF1F2A36"/><name val="Tahoma"/></font><font><sz val="10"/><color rgb="FF6F665D"/><name val="Tahoma"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Tahoma"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F2A36"/></patternFill></fill></fills><borders count="2">${bd}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7">${xf(0, 0, 0, 0)}${xf(1, 0, 0, 0)}${xf(2, 0, 0, 0)}${xf(3, 2, 0, 0)}${xf(0, 0, 1, 0)}${xf(0, 0, 1, 164, ' horizontal="center"')}${xf(0, 0, 1, 0, ' horizontal="center"')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+      ["xl/worksheets/sheet1.xml", H + `<worksheet xmlns="${M}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${last}"/><sheetViews><sheetView showGridLines="0" tabSelected="1" workbookViewId="0"><pane ySplit="${hr}" topLeftCell="A${hr + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A${hr + 1}" sqref="A${hr + 1}"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="18" customHeight="1"/><cols>${cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[1]}" customWidth="1"/>`).join("")}</cols><sheetData>${data}</sheetData><autoFilter ref="A${hr}:${last}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`]
+    ]);
+  }
+  function zip(files) { // stored (no compression): enough for a few hundred rows
+    const T = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+    const crc = b => { let c = ~0; for (const v of b) c = T[(c ^ v) & 255] ^ (c >>> 8); return ~c >>> 0; };
+    const rec = l => { const u = new Uint8Array(l.reduce((s, x) => s + x[1], 0)), d = new DataView(u.buffer); let o = 0; l.forEach(([v, n]) => { n === 4 ? d.setUint32(o, v, true) : d.setUint16(o, v, true); o += n; }); return u; };
+    const enc = new TextEncoder(), body = [], dir = []; let off = 0, dl = 0;
+    files.forEach(([name, text]) => {
+      const n = enc.encode(name), b = enc.encode(text), c = crc(b);
+      const common = [[20, 2], [0x0800, 2], [0, 2], [0, 2], [0x21, 2], [c, 4], [b.length, 4], [b.length, 4], [n.length, 2], [0, 2]];
+      body.push(rec([[0x04034b50, 4], ...common]), n, b);
+      const h = rec([[0x02014b50, 4], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [off, 4]]);
+      dir.push(h, n); off += 30 + n.length + b.length; dl += h.length + n.length;
+    });
+    return new Blob([...body, ...dir, rec([[0x06054b50, 4], [0, 2], [0, 2], [files.length, 2], [files.length, 2], [dl, 4], [off, 4], [0, 2]])], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   }
 
   // ---------- drawer ----------
@@ -392,7 +529,7 @@
         <h2 id="dTitle">${esc(x.site)}</h2>
         <h3>${esc(x.type)}</h3>
         <p>${esc(x.name)}<br>${x.remark ? `<span class="ltag">${esc(x.remark)}</span> ${esc(x.lic)}` : "ใบอนุญาต " + esc(x.lic)}${x.holder ? " · " + esc(x.holder) : ""}</p>
-        <div class="row2">${pill(x.key)}<a class="btn ghost sm" href="${esc(folderLink(x))}" target="_blank" rel="noopener">${ICON.file} โฟลเดอร์ไฟล์</a>${C.oldReportsUrl ? `<a class="btn ghost sm" href="${esc(C.oldReportsUrl)}" target="_blank" rel="noopener" title="รายงานผลการบินทดสอบก่อนใช้ FIRMS (โฟลเดอร์ OneDrive ของกอง AF)">${ICON.folderSm} รายงานเก่า</a>` : ""}${S.canAdd ? `<a class="btn sm" href="${esc(recorderLink(x.lic))}" target="_blank" rel="noopener">${ICON.plus} บันทึกผลของ Facility นี้</a>` : ""}</div>
+        <div class="row2">${pill(x.key)}<a class="btn ghost sm" href="${esc(folderLink(x))}" target="_blank" rel="noopener">${ic("folder", 15)} โฟลเดอร์ไฟล์</a>${C.oldReportsUrl ? `<a class="btn ghost sm" href="${esc(C.oldReportsUrl)}" target="_blank" rel="noopener" title="รายงานผลการบินทดสอบก่อนใช้ FIRMS (โฟลเดอร์ OneDrive ของกอง AF)">${ic("archive", 15)} รายงานเก่า</a>` : ""}${S.canAdd ? `<a class="btn sm" href="${esc(recorderLink(x.lic))}" target="_blank" rel="noopener">${ic("record", 15)} บันทึกผลของ Facility นี้</a>` : ""}</div>
       </div>
       <div class="d-body">
         <dl class="facts">
@@ -402,7 +539,7 @@
           <div><dt>รอบการบิน · สาขา</dt><dd>${esc(x.interval)}${x.branch ? " · " + esc(x.branch) : ""}</dd></div>
         </dl>
         ${restrCard(x)}
-        <div class="h-sec"><h4>ประวัติผลการบินทดสอบ</h4><span>${hist.length} ครั้ง</span></div>
+        <div class="h-sec"><h4>${ic("history", 17)}ประวัติผลการบินทดสอบ</h4><span>${hist.length} ครั้ง</span></div>
         ${hist.length ? hist.map(recHtml).join("") : `<div class="rec dim">ยังไม่มีผลการบินทดสอบในระบบ</div>`}
       </div>`;
     if (!silent || $drawer.hidden) {
@@ -420,11 +557,11 @@
     const sub = c ? c.sub : "ไม่มีข้อมูลเทียบกับครั้งก่อน (บันทึกก่อนเริ่มใช้การเทียบข้อจำกัด) ดูรายละเอียดในรายงาน";
     const prevA = r.prev ? (r.prevLink ? `<a href="${esc(r.prevLink)}" target="_blank" rel="noopener">${esc(r.prev)}</a>` : esc(r.prev)) : "";
     return `<section class="rcard${lifted ? " ok" : c && c.hot ? " hot" : ""}" aria-label="ข้อจำกัดของผลผ่านล่าสุด">
-      <div class="rc-h">${esc(head)}</div>
+      <div class="rc-h">${ic(CHG_ICON[x.rk] || "restricted", 18)}${esc(head)}</div>
       <div class="rc-s">${esc(sub)}</div>
       <div class="rc-s">ผลผ่านล่าสุด ${esc(r.fir)} · บินวันที่ ${range(r.start, r.end)}${prevA ? " · เทียบกับ " + prevA : ""}</div>
       ${r.note && !lifted ? `<div class="rc-n"><b>${c && c.hot ? "สรุปข้อจำกัด (จาก AF)" : "หมายเหตุ"}</b>${esc(r.note)}</div>` : ""}
-      ${r.file || r.prevLink ? `<div class="links">${r.file ? `<a class="btn ghost sm" href="${esc(r.file)}" target="_blank" rel="noopener">${ICON.file} รายงานครั้งนี้</a>` : ""}${r.prevLink ? `<a class="btn ghost sm" href="${esc(r.prevLink)}" target="_blank" rel="noopener">${ICON.file} รายงานครั้งก่อน${r.prev ? " (" + esc(r.prev) + ")" : ""}</a>` : ""}</div>` : ""}
+      ${r.file || r.prevLink ? `<div class="links">${r.file ? `<a class="btn ghost sm" href="${esc(r.file)}" target="_blank" rel="noopener">${ic("report", 15)} รายงานครั้งนี้</a>` : ""}${r.prevLink ? `<a class="btn ghost sm" href="${esc(r.prevLink)}" target="_blank" rel="noopener">${ic("report", 15)} รายงานครั้งก่อน${r.prev ? " (" + esc(r.prev) + ")" : ""}</a>` : ""}</div>` : ""}
     </section>`;
   }
   function recHtml(r) {
@@ -435,14 +572,14 @@
     const prevA = r.prev ? (r.prevLink ? `<a href="${esc(r.prevLink)}" target="_blank" rel="noopener">${esc(r.prev)}</a>` : esc(r.prev)) : "";
     return `<article class="rec">
       <div class="rec-top"><span class="fir">${esc(r.fir)}</span><span class="when num">${range(r.start, r.end)}${r.itype ? " · " + esc(r.itype) : ""}</span>${r.baseline ? '<span class="badge">ข้อมูลย้อนหลัง</span>' : ""}</div>
-      <div class="rec-res" style="color:${col}">${esc(r.result || "–")}<span style="font-weight:400;color:var(--muted)">${meas}</span></div>
+      <div class="rec-res" style="color:${col}">${RES_ICON[r.result] ? ic(RES_ICON[r.result], 17) : ""}${esc(r.result || "–")}<span style="font-weight:400;color:var(--muted)">${meas}</span></div>
       <dl>
         ${c ? `<dt>เทียบครั้งก่อน</dt><dd>${rtag(r.chg, false)}${prevA ? ` <span class="dim">กับ</span> ${prevA}` : ""}</dd>` : ""}
         ${r.result !== "Unusable" ? `<dt>Next / Ext.</dt><dd class="num">${dmy(r.next)} · ${dmy(r.ext)}</dd>` : ""}
         <dt>วันที่รับรอง</dt><dd class="num">${dmy(r.cert)}</dd>
         <dt>หนังสือแจ้งผล</dt><dd>${letter}</dd>
       </dl>
-      ${r.file || r.letter ? `<div class="links">${r.file ? `<a class="btn ghost sm" href="${esc(r.file)}" target="_blank" rel="noopener">${ICON.file} รายงานผลการบิน</a>` : ""}${r.letter ? `<a class="btn ghost sm" href="${esc(r.letter)}" target="_blank" rel="noopener">${ICON.file} หนังสือแจ้งผล</a>` : ""}</div>` : ""}
+      ${r.file || r.letter ? `<div class="links">${r.file ? `<a class="btn ghost sm" href="${esc(r.file)}" target="_blank" rel="noopener">${ic("report", 15)} รายงานผลการบิน</a>` : ""}${r.letter ? `<a class="btn ghost sm" href="${esc(r.letter)}" target="_blank" rel="noopener">${ic("letter", 15)} หนังสือแจ้งผล</a>` : ""}</div>` : ""}
       ${r.note ? `<div class="note">${c && c.hot ? "<b>สรุปข้อจำกัด</b>" : ""}${esc(r.note)}</div>` : ""}
       ${r.by ? `<div class="by">บันทึกโดย ${esc(r.by)}</div>` : ""}
     </article>`;
@@ -495,7 +632,33 @@
           ${rec}
           ${lib}
         </nav>
+        ${versionNote()}
       </section>`;
+    const vb = document.getElementById("verBtn"); if (vb) vb.onclick = openChangelog;
+  }
+
+  // ---------- version note + changelog pop-up (assets/changelog.js · first block = current version) ----------
+  const LOG = Array.isArray(window.FIRMS_CHANGELOG) ? window.FIRMS_CHANGELOG : [];
+  function versionNote() {
+    const v = LOG[0]; if (!v) return "";
+    return `<p class="ver">FIRMS เวอร์ชัน ${esc(v.version)}${v.stage ? ` (${esc(v.stage)})` : ""} · ${esc(v.date)}<button type="button" id="verBtn" aria-haspopup="dialog">ดูสิ่งที่เปลี่ยนแปลง</button></p>`;
+  }
+  function openChangelog() {
+    const items = v => { // group by part of the system, keep first-seen order
+      const g = new Map(); v.items.forEach(([a, t]) => g.set(a, [...(g.get(a) || []), t]));
+      return [...g].map(([a, l]) => `<h4>${esc(a)}</h4><ul>${l.map(t => `<li>${esc(t)}</li>`).join("")}</ul>`).join("");
+    };
+    const [cur, ...old] = LOG;
+    const d = document.createElement("dialog");
+    d.className = "log"; d.setAttribute("aria-labelledby", "logT");
+    d.innerHTML = `<div class="log-h"><div><h2 id="logT">สิ่งที่เปลี่ยนในเวอร์ชัน ${esc(cur.version)}</h2><p>${esc(cur.date)}${old[0] ? ` · เทียบกับเวอร์ชัน ${esc(old[0].version)}` : ""}</p></div>
+        <button type="button" class="icon-btn" aria-label="ปิด">${ICON.x}</button></div>
+      <div class="log-b">${items(cur)}
+        ${old.length ? `<h3>เวอร์ชันก่อนหน้า</h3>${old.map(v => `<details><summary>เวอร์ชัน ${esc(v.version)}<span>${esc(v.date)}</span></summary>${items(v)}</details>`).join("")}` : ""}</div>`;
+    d.querySelector(".icon-btn").onclick = () => d.close();
+    d.onclick = e => { if (e.target === d) d.close(); }; // click on the backdrop
+    d.onclose = () => { d.remove(); document.body.style.overflow = ""; document.getElementById("verBtn")?.focus(); };
+    document.body.appendChild(d); document.body.style.overflow = "hidden"; d.showModal();
   }
   async function route() {
     const v = view();
